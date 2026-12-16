@@ -1,0 +1,254 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val > 0 && val <= 1000000000;
+    }
+
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000000;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid == userId
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.displayName, 1, 100)
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 1, 500))
+        && !('isAdmin' in data)
+        && !('role' in data);
+    }
+
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['budgetAlerts', 'monthlySummary', 'savingsReminders', 'unusualSpending', 'dailyReminder'])
+        && prefs.keys().hasOnly(['budgetAlerts', 'monthlySummary', 'savingsReminders', 'unusualSpending', 'dailyReminder'])
+        && prefs.budgetAlerts is bool
+        && prefs.monthlySummary is bool
+        && prefs.savingsReminders is bool
+        && prefs.unusualSpending is bool
+        && prefs.dailyReminder is bool;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId == userId
+        && data.themeMode in ['dark', 'light']
+        && data.languageCode in ['en', 'hi']
+        && data.currencyCode in ['INR', 'USD', 'EUR', 'GBP', 'AED']
+        && isValidString(data.currencySymbol, 1, 10)
+        && isValidNotificationPrefs(data.notifications);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId == userId
+        && data.type in ['income', 'expense']
+        && isValidString(data.category, 1, 60)
+        && isPositiveNumber(data.amount)
+        && data.notes is string && data.notes.size() <= 300
+        && (!('paymentMethod' in data) || isValidString(data.paymentMethod, 1, 40))
+        && data.timestamp is timestamp
+        && isValidString(data.monthKey, 7, 7)
+        && isValidString(data.dayKey, 10, 10);
+    }
+
+    function isValidBudget(data, userId) {
+      return data.userId == userId
+        && isValidString(data.monthKey, 7, 7)
+        && isPositiveNumber(data.monthlyLimit)
+        && data.categoryLimits is map
+        && data.categoryLimits.size() <= 30;
+    }
+
+    function isValidSavingsGoal(data, userId) {
+      return data.userId == userId
+        && isValidString(data.title, 1, 80)
+        && isPositiveNumber(data.targetAmount)
+        && isNonNegativeNumber(data.savedAmount)
+        && data.targetDate is timestamp
+        && data.completed is bool;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId == userId
+        && data.category in ['budget_alert', 'savings_milestone', 'summary', 'general']
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.body, 1, 500)
+        && data.read is bool;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidId(prefId)
+          && incoming().keys().hasAll(['userId', 'themeMode', 'languageCode', 'currencyCode', 'currencySymbol', 'notifications', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'themeMode', 'languageCode', 'currencyCode', 'currencySymbol', 'notifications', 'createdAt', 'updatedAt'])
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn()
+          && isOwner(userId)
+          && isValidId(prefId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['themeMode', 'languageCode', 'currencyCode', 'currencySymbol', 'notifications', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidId(txId)
+          && incoming().keys().hasAll(['userId', 'type', 'category', 'amount', 'notes', 'timestamp', 'monthKey', 'dayKey', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'type', 'category', 'amount', 'notes', 'paymentMethod', 'timestamp', 'monthKey', 'dayKey', 'createdAt', 'updatedAt'])
+          && isValidTransaction(incoming(), userId)
+          && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn()
+          && isOwner(userId)
+          && isValidId(txId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'category', 'amount', 'notes', 'paymentMethod', 'timestamp', 'monthKey', 'dayKey', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isOwner(userId) && isValidId(budgetId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidId(budgetId)
+          && incoming().keys().hasAll(['userId', 'monthKey', 'monthlyLimit', 'categoryLimits', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'monthKey', 'monthlyLimit', 'categoryLimits', 'createdAt', 'updatedAt'])
+          && isValidBudget(incoming(), userId)
+          && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn()
+          && isOwner(userId)
+          && isValidId(budgetId)
+          && isValidBudget(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['monthKey', 'monthlyLimit', 'categoryLimits', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      match /savings_goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidId(goalId)
+          && incoming().keys().hasAll(['userId', 'title', 'targetAmount', 'savedAmount', 'targetDate', 'completed', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'title', 'targetAmount', 'savedAmount', 'targetDate', 'completed', 'createdAt', 'updatedAt'])
+          && isValidSavingsGoal(incoming(), userId)
+          && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn()
+          && isOwner(userId)
+          && isValidId(goalId)
+          && isValidSavingsGoal(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'savedAmount', 'targetDate', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isOwner(userId) && isValidId(notifId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidId(notifId)
+          && incoming().keys().hasAll(['userId', 'category', 'title', 'body', 'read', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['userId', 'category', 'title', 'body', 'read', 'createdAt', 'updatedAt'])
+          && isValidNotification(incoming(), userId)
+          && incoming().createdAt is timestamp && incoming().createdAt <= request.time
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn()
+          && isOwner(userId)
+          && isValidId(notifId)
+          && isValidNotification(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notifId);
+      }
+    }
+  }
+}

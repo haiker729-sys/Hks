@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "User email address." },
+        "displayName": { "type": "string", "description": "Display name shown in dashboard greeting and settings." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile photo URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User theme, language, currency, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "themeMode": { "type": "string", "enum": ["dark", "light"], "description": "UI theme mode." },
+        "languageCode": { "type": "string", "enum": ["en", "hi"], "description": "App display language." },
+        "currencyCode": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP", "AED"], "description": "Currency code." },
+        "currencySymbol": { "type": "string", "description": "Currency symbol." },
+        "notifications": { "type": "object", "description": "Map of boolean alert toggles." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "themeMode", "languageCode", "currencyCode", "currencySymbol", "notifications", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "Income or expense transaction record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "type": { "type": "string", "enum": ["income", "expense"], "description": "Transaction type." },
+        "category": { "type": "string", "description": "Category name (1-60 chars)." },
+        "amount": { "type": "number", "description": "Positive transaction amount (<= 1,000,000,000)." },
+        "notes": { "type": "string", "description": "Optional notes (0-300 chars)." },
+        "paymentMethod": { "type": "string", "description": "Optional payment method for expenses." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Transaction date/time instant." },
+        "monthKey": { "type": "string", "description": "IST YYYY-MM key." },
+        "dayKey": { "type": "string", "description": "IST YYYY-MM-DD key." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "type", "category", "amount", "notes", "timestamp", "monthKey", "dayKey", "createdAt", "updatedAt"]
+    },
+    "MonthlyBudget": {
+      "title": "MonthlyBudget",
+      "description": "Monthly overall and per-category spending limits keyed by YYYY-MM.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "monthKey": { "type": "string", "description": "IST YYYY-MM month key." },
+        "monthlyLimit": { "type": "number", "description": "Positive overall monthly spending limit." },
+        "categoryLimits": { "type": "object", "description": "Map of expense category to limit amount." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "monthKey", "monthlyLimit", "categoryLimits", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Target savings milestone tracked by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Goal title (1-80 chars)." },
+        "targetAmount": { "type": "number", "description": "Target goal amount (> 0)." },
+        "savedAmount": { "type": "number", "description": "Saved amount (>= 0)." },
+        "targetDate": { "type": "string", "format": "date-time", "description": "Target completion date." },
+        "completed": { "type": "boolean", "description": "Whether the goal is completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "title", "targetAmount", "savedAmount", "targetDate", "completed", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app alert for budget thresholds and savings milestones.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "category": { "type": "string", "enum": ["budget_alert", "savings_milestone", "summary", "general"], "description": "Notification category." },
+        "title": { "type": "string", "description": "Notification title (1-120 chars)." },
+        "body": { "type": "string", "description": "Notification body (1-500 chars)." },
+        "read": { "type": "boolean", "description": "Whether the user has read the alert." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "category", "title", "body", "read", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user root profile document."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user app preferences document."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "Per-user income and expense transactions."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/MonthlyBudget" },
+      "description": "Per-user monthly and category budgets."
+    },
+    "/users/{userId}/savings_goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Per-user savings goals."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Per-user in-app notifications."
+    }
+  }
+}

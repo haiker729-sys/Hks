@@ -1,0 +1,38 @@
+# Dependencies & build outputs
+node_modules/
+firebase/functions/lib/
+admin_panel/dist/
+android_app/.dart_tool/
+android_app/.flutter-plugins
+android_app/.flutter-plugins-dependencies
+android_app/build/
+dist_apks/
+android_app/android/.gradle/
+android_app/android/build/
+android_app/android/app/build/
+android_app/android/local.properties
+
+# Secrets & credentials (never commit)
+.env
+.env.local
+firebase/.firebaserc
+firebase/functions/.env
+admin_panel/.env
+android_app/android/app/google-services.json
+android_app/android/key.properties
+*.jks
+*.keystore
+*serviceAccount*.json
+
+# OS / IDE
+.DS_Store
+.idea/
+*.iml
+*.log
+*-debug.log
+*.tsbuildinfo
+.gradle/
+build/
+app/build/
+local.properties
+

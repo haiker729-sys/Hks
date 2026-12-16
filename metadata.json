@@ -1,0 +1,6 @@
+{
+  "name": "Paisa Manager",
+  "description": "Smart personal finance manager with expense tracking, monthly budgets, savings goals, analytics reports, and AI Money Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
